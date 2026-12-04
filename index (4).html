@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#030b27">
+<title>NEURAL FORM — Armstrong</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030b27}
+  body{cursor:grab;user-select:none;-webkit-user-select:none}
+  body.dragging{cursor:grabbing}
+  #scene{display:block;width:100%;height:100%;touch-action:none;outline:none}
+  #loading{position:fixed;inset:0;display:grid;place-items:center;background:#030b27;color:rgba(146,207,255,.72);font:11px/1.5 ui-monospace,monospace;letter-spacing:.22em;transition:opacity .5s;pointer-events:none}
+  #loading.hidden{opacity:0}
+  #error{position:fixed;inset:auto 20px 22px;text-align:center;color:rgba(190,222,255,.62);font:11px/1.5 ui-monospace,monospace;letter-spacing:.08em;display:none;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="loading">LOADING NEURAL FORM</div>
+<div id="error">3D ASSETS COULD NOT BE LOADED. OPEN THE PAGE WITH AN INTERNET CONNECTION.</div>
+<script>setTimeout(()=>{if(!window.__assetsLoaded){document.querySelector("#loading").classList.add("hidden");document.querySelector("#error").style.display="block";}},16000);</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/controls/OrbitControls.js';
+
+const canvas=document.querySelector('#scene');
+const loading=document.querySelector('#loading');
+const error=document.querySelector('#error');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));
+renderer.setSize(innerWidth,innerHeight,false);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.16;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x030b27);
+scene.fog=new THREE.FogExp2(0x030b27,.035);
+const camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.08,80);
+camera.position.set(.58,.47,3.25);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,.12,0);
+controls.enableDamping=true;
+controls.dampingFactor=.045;
+controls.rotateSpeed=.62;
+controls.zoomSpeed=.82;
+controls.enablePan=false;
+controls.minDistance=1.65;
+controls.maxDistance=7.5;
+controls.minPolarAngle=.035;
+controls.maxPolarAngle=Math.PI-.035;
+controls.mouseButtons.LEFT=THREE.MOUSE.ROTATE;
+controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0x9fd7ff,0x07112f,1.6));
+const key=new THREE.DirectionalLight(0x9edbff,2.25);key.position.set(-2.8,3.4,4.8);scene.add(key);
+const rim=new THREE.DirectionalLight(0x176dff,2.1);rim.position.set(3.0,1.0,-3.4);scene.add(rim);
+const brainLight=new THREE.PointLight(0x36aaff,1.25,5);brainLight.position.set(0,.42,1.1);scene.add(brainLight);
+
+const assembly=new THREE.Group();scene.add(assembly);
+const loader=new GLTFLoader();
+const HEAD_URL='https://cdn.mint.gg/owned-artifacts/101282aa4da8eb5bd676cbb080032170e461a9e85f66a3f9fe88ae9abdad1437';
+const BRAIN_URL='https://cdn.mint.gg/owned-artifacts/3d9baedfa0048146c5822d10afe9e1b92935e15fc7d230970c889ad32eab848c';
+const loadGLB=url=>new Promise((resolve,reject)=>loader.load(url,g=>resolve(g),undefined,reject));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+
+function clipAndMoldHead(geometry,center){
+  const g=geometry.clone();
+  const p=g.attributes.position;
+  const uv=g.attributes.uv;
+  const raw=[], rawUV=[];
+  const indices=g.index?g.index.array:Array.from({length:p.count},(_,i)=>i);
+  const cutY=center.y-.48;
+  for(let i=0;i<indices.length;i+=3){
+    const ids=[indices[i],indices[i+1],indices[i+2]];
+    const ys=ids.map(k=>p.getY(k));
+    if((ys[0]+ys[1]+ys[2])/3<cutY)continue;
+    for(const k of ids){
+      let x=p.getX(k)-center.x,y=p.getY(k)-center.y,z=p.getZ(k)-center.z;
+      // Brian-inspired proportions: broad, softly rounded cheeks and jaw;
+      // smoother forehead and a less projecting nose.
+      const front=smooth(.10,.48,z);
+      const cheek=Math.exp(-(((Math.abs(x)-.30)/.19)**2+((y+.045)/.24)**2))*front;
+      const jaw=Math.exp(-(((y+.30)/.19)**2))*front;
+      const forehead=Math.exp(-((x/.46)**2+((y-.55)/.22)**2))*front;
+      const nose=Math.exp(-((x/.145)**2+((y-.06)/.25)**2))*front;
+      const mouth=Math.exp(-(((y+.245)/.075)**2))*Math.exp(-(((Math.abs(x)-.12)/.12)**2))*front;
+      const ear=Math.exp(-(((Math.abs(x)-.61)/.12)**2+((y-.12)/.19)**2))*front;
+      const chin=Math.exp(-(((y+.39)/.105)**2))*front;
+      x*=1+.085*cheek+.055*jaw+.045*forehead+.055*chin;
+      x+=Math.sign(x)*.025*ear;
+      z+=.022*cheek+.012*forehead+.012*chin-.062*nose;
+      y+=.012*forehead+.016*mouth;
+      raw.push(x,y,z);
+      if(uv)rawUV.push(uv.getX(k),uv.getY(k));
+    }
+  }
+  const out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.Float32BufferAttribute(raw,3));
+  if(rawUV.length)out.setAttribute('uv',new THREE.Float32BufferAttribute(rawUV,2));
+  out.computeVertexNormals();
+  out.computeBoundingSphere();
+  return out;
+}
+
+function makeGlassMaterial(source){
+  const m=source.clone();
+  m.transparent=true;m.opacity=.31;m.depthWrite=false;m.side=THREE.DoubleSide;
+  m.color.set(0x58aee8);m.emissive=new THREE.Color(0x082c58);m.emissiveIntensity=.68;
+  m.metalness=.24;m.roughness=.34;
+  m.needsUpdate=true;
+  return m;
+}
+const headWire=new THREE.MeshBasicMaterial({color:0x45bfff,wireframe:true,transparent:true,opacity:.055,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+const headEdge=new THREE.LineBasicMaterial({color:0x6acfff,transparent:true,opacity:.26,blending:THREE.AdditiveBlending});
+
+let brainMeshes=[];
+let nodePoints=null,networkLines=null,pulsePoints=null;
+let nodeLocal=[],networkPairs=[],pulseData=[];
+let pulsePosition=null;
+
+function setupHead(gltf){
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root);
+  const center=box.getCenter(new THREE.Vector3());
+  root.position.sub(center);
+  root.traverse(obj=>{
+    if(!obj.isMesh)return;
+    const old=obj.geometry;
+    obj.geometry=clipAndMoldHead(old,center);
+    const src=Array.isArray(obj.material)?obj.material[0]:obj.material;
+    obj.material=makeGlassMaterial(src);
+    obj.frustumCulled=false;
+    const wire=new THREE.Mesh(obj.geometry,headWire);
+    obj.add(wire);
+    wire.position.set(0,0,0);wire.rotation.set(0,0,0);wire.scale.set(1,1,1);
+    const edges=new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry,34),headEdge);
+    obj.add(edges);
+  });
+  assembly.add(root);
+}
+
+function setupBrain(gltf){
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root);
+  const center=box.getCenter(new THREE.Vector3());
+  root.position.sub(center);
+  root.scale.set(.66,.55,.43);
+  root.position.add(new THREE.Vector3(0,.315,-.025));
+  root.traverse(obj=>{
+    if(!obj.isMesh)return;
+    obj.frustumCulled=false;
+    brainMeshes.push(obj);
+    const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+    for(const m of mats){
+      if(m.color)m.color.set(0xf0d2d7);
+      if('roughness' in m)m.roughness=.72;
+      if('metalness' in m)m.metalness=.025;
+      if('emissive' in m){m.emissive.set(0x260d25);m.emissiveIntensity=.16;}
+      m.needsUpdate=true;
+    }
+  });
+  assembly.add(root);
+  root.updateMatrixWorld(true);
+  makeSynapses();
+}
+
+function sampleSurface(mesh){
+  const geo=mesh.geometry,pos=geo.attributes.position,ind=geo.index;
+  const triCount=ind?ind.count/3:pos.count/3;
+  const triIndex=Math.floor(Math.random()*triCount)*3;
+  const ia=ind?ind.getX(triIndex):triIndex;
+  const ib=ind?ind.getX(triIndex+1):triIndex+1;
+  const ic=ind?ind.getX(triIndex+2):triIndex+2;
+  const a=new THREE.Vector3().fromBufferAttribute(pos,ia);
+  const b=new THREE.Vector3().fromBufferAttribute(pos,ib);
+  const c=new THREE.Vector3().fromBufferAttribute(pos,ic);
+  let u=Math.random(),v=Math.random();if(u+v>1){u=1-u;v=1-v;}
+  const p=a.multiplyScalar(1-u-v).add(b.multiplyScalar(u)).add(c.multiplyScalar(v));
+  p.applyMatrix4(mesh.matrixWorld);
+  return assembly.worldToLocal(p);
+}
+
+function makeSynapses(){
+  const count=1000;
+  const meshes=brainMeshes.filter(m=>m.geometry&&m.geometry.attributes.position);
+  if(!meshes.length)return;
+  const weights=meshes.map(m=>m.geometry.index?m.geometry.index.count/3:m.geometry.attributes.position.count/3);
+  const total=weights.reduce((a,b)=>a+b,0);
+  nodeLocal=[];
+  for(let i=0;i<count;i++){
+    let r=Math.random()*total,mesh=meshes[0];
+    for(let j=0;j<meshes.length;j++){r-=weights[j];if(r<=0){mesh=meshes[j];break;}}
+    nodeLocal.push(sampleSurface(mesh));
+  }
+  const edges=new Set();networkPairs=[];
+  for(let i=0;i<count;i++){
+    const best=[];
+    for(let j=0;j<count;j++){
+      if(i===j)continue;
+      const d=nodeLocal[i].distanceToSquared(nodeLocal[j]);
+      if(d>.075*.075)continue;
+      let inserted=false;
+      for(let k=0;k<best.length;k++){if(d<best[k].d){best.splice(k,0,{j,d});inserted=true;break;}}
+      if(!inserted&&best.length<3)best.push({j,d});
+      if(best.length>3)best.length=3;
+    }
+    for(const b of best){const a=Math.min(i,b.j),c=Math.max(i,b.j),key=a+':'+c;if(!edges.has(key)){edges.add(key);networkPairs.push([a,c]);}}
+  }
+  const linePositions=new Float32Array(networkPairs.length*6);
+  for(let i=0;i<networkPairs.length;i++){
+    const a=nodeLocal[networkPairs[i][0]],b=nodeLocal[networkPairs[i][1]],o=i*6;
+    linePositions.set([a.x,a.y,a.z,b.x,b.y,b.z],o);
+  }
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.BufferAttribute(linePositions,3));
+  networkLines=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x36baff,transparent:true,opacity:.24,depthWrite:false,blending:THREE.AdditiveBlending}));
+  assembly.add(networkLines);
+
+  const ppos=new Float32Array(count*3),phase=new Float32Array(count),size=new Float32Array(count),rate=new Float32Array(count);
+  for(let i=0;i<count;i++){const p=nodeLocal[i];ppos.set([p.x,p.y,p.z],i*3);phase[i]=Math.random()*Math.PI*2;size[i]=.035+Math.random()*.04;rate[i]=1.8+Math.random()*4.8;}
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(ppos,3));pg.setAttribute('aPhase',new THREE.BufferAttribute(phase,1));pg.setAttribute('aSize',new THREE.BufferAttribute(size,1));pg.setAttribute('aRate',new THREE.BufferAttribute(rate,1));
+  const nodeMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    uniforms:{uTime:{value:0}},
+    vertexShader:`attribute float aPhase; attribute float aSize; attribute float aRate; uniform float uTime; varying float vPulse;
+      void main(){vPulse=.16+.84*(.5+.5*sin(uTime*aRate+aPhase));vec4 mv=modelViewMatrix*vec4(position,1.0);gl_PointSize=aSize*(.9+1.7*vPulse)*(310.0/max(1.0,-mv.z));gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying float vPulse;void main(){float d=length(gl_PointCoord-.5);float halo=1.0-smoothstep(.13,.5,d);vec3 c=mix(vec3(.10,.55,1.0),vec3(.82,.97,1.0),vPulse);gl_FragColor=vec4(c,halo*(.28+.72*vPulse));}`
+  });
+  nodePoints=new THREE.Points(pg,nodeMaterial);assembly.add(nodePoints);
+
+  pulseData=[];
+  for(let i=0;i<165;i++){
+    const pair=networkPairs[Math.floor(Math.random()*networkPairs.length)];
+    if(pair)pulseData.push({a:pair[0],b:pair[1],t:Math.random(),speed:.24+Math.random()*.72});
+  }
+  pulsePosition=new Float32Array(pulseData.length*3);
+  const pulseGeo=new THREE.BufferGeometry();pulseGeo.setAttribute('position',new THREE.BufferAttribute(pulsePosition,3));
+  pulsePoints=new THREE.Points(pulseGeo,new THREE.PointsMaterial({color:0xd6f9ff,size:.035,transparent:true,opacity:.98,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));
+  assembly.add(pulsePoints);
+}
+
+// A sparse star field only: no panels, labels or dashboard elements.
+const starsGeo=new THREE.BufferGeometry(),starPos=[];
+for(let i=0;i<260;i++){
+  const a=Math.random()*Math.PI*2,r=5+Math.random()*12;
+  starPos.push(Math.cos(a)*r,(Math.random()-.5)*12,Math.sin(a)*r-4);
+}
+starsGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
+const stars=new THREE.Points(starsGeo,new THREE.PointsMaterial({color:0x3a8bdc,size:.012,transparent:true,opacity:.34,depthWrite:false}));scene.add(stars);
+
+let rollPointer=null,lastRollX=0;
+canvas.addEventListener('pointerdown',e=>{
+  if(e.shiftKey&&e.button===0){rollPointer=e.pointerId;lastRollX=e.clientX;controls.enabled=false;canvas.setPointerCapture(e.pointerId);document.body.classList.add('dragging');e.preventDefault();e.stopImmediatePropagation();}
+},true);
+canvas.addEventListener('pointermove',e=>{
+  if(rollPointer!==e.pointerId)return;
+  const dx=e.clientX-lastRollX;lastRollX=e.clientX;
+  const axis=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+  camera.up.applyAxisAngle(axis,dx*.008);camera.lookAt(controls.target);
+},true);
+function endRoll(){if(rollPointer!==null){rollPointer=null;controls.enabled=true;document.body.classList.remove('dragging');}}
+canvas.addEventListener('pointerup',endRoll,true);canvas.addEventListener('pointercancel',endRoll,true);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('dblclick',()=>{camera.up.set(0,1,0);camera.position.set(.58,.47,3.25);controls.target.set(0,.12,0);controls.update();});
+
+function resize(){const w=innerWidth,h=innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));}
+addEventListener('resize',resize,{passive:true});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;controls.update();if(nodePoints)nodePoints.material.uniforms.uTime.value=t;
+  if(pulsePoints&&nodeLocal.length){const attr=pulsePoints.geometry.attributes.position;
+    for(let i=0;i<pulseData.length;i++){const p=pulseData[i];p.t+=dt*p.speed;if(p.t>1){p.t=0;const pair=networkPairs[Math.floor(Math.random()*networkPairs.length)];if(pair){p.a=pair[0];p.b=pair[1];}}
+      const a=nodeLocal[p.a],b=nodeLocal[p.b];attr.setXYZ(i,a.x+(b.x-a.x)*p.t,a.y+(b.y-a.y)*p.t,a.z+(b.z-a.z)*p.t);
+    }attr.needsUpdate=true;
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+Promise.all([loadGLB(HEAD_URL),loadGLB(BRAIN_URL)]).then(([head,brain])=>{
+  setupHead(head);setupBrain(brain);window.__assetsLoaded=true;loading.classList.add('hidden');setTimeout(()=>loading.remove(),700);
+}).catch(err=>{
+  console.error('Neural Form asset load failed:',err);window.__assetsLoaded=true;loading.classList.add('hidden');error.style.display='block';
+});
+</script>
+</body>
+</html>
